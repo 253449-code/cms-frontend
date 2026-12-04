@@ -183,7 +183,6 @@ export default function Dashboard() {
   const [isSaving, setIsSaving] = useState(false);
 
   const loadContent = useCallback(async () => {
-    setIsLoading(true);
     const [postsResult, sectionsResult] = await Promise.allSettled([
       requestJson<Post[]>("/posts"),
       requestJson<Section[]>("/sections"),
@@ -211,6 +210,8 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    // The state updates happen after the asynchronous API requests resolve.
+    // eslint-disable-next-line react/set-state-in-effect
     void loadContent();
   }, [loadContent]);
 
@@ -230,6 +231,23 @@ export default function Dashboard() {
     };
 
     try {
+      if (!isApiConnected) {
+        if (modal.post) {
+          setPosts((current) =>
+            current.map((post) =>
+              post.id === modal.post?.id ? { ...post, ...payload } : post,
+            ),
+          );
+        } else {
+          setPosts((current) => [
+            { ...payload, id: -Date.now(), created_at: new Date().toISOString() },
+            ...current,
+          ]);
+        }
+        setModal(null);
+        return;
+      }
+
       if (modal.post) {
         await requestJson<Post>(`/posts/${modal.post.id}`, {
           method: "PATCH",
@@ -257,6 +275,11 @@ export default function Dashboard() {
   async function deletePost(post: Post) {
     if (!window.confirm(`¿Eliminar la publicación “${post.title}”?`)) return;
     setError("");
+    if (!isApiConnected) {
+      setPosts((current) => current.filter((item) => item.id !== post.id));
+      return;
+    }
+
     try {
       await requestJson<void>(`/posts/${post.id}`, { method: "DELETE" });
       await loadContent();
@@ -282,6 +305,16 @@ export default function Dashboard() {
     };
 
     try {
+      if (!isApiConnected) {
+        setSections((current) =>
+          current.map((section) =>
+            section.id === modal.section.id ? { ...section, ...payload } : section,
+          ),
+        );
+        setModal(null);
+        return;
+      }
+
       await requestJson<Section>(`/sections/${modal.section.id}`, {
         method: "PATCH",
         body: JSON.stringify(payload),
